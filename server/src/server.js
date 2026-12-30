@@ -14,7 +14,8 @@ const configuredPort = process.env.PORT?.trim();
 const PORT = configuredPort ? Number(configuredPort) : 5000;
 
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET === 'your_jwt_secret') {
-  console.warn('JWT_SECRET is not configured. Set a private JWT_SECRET in server/.env before using authentication.');
+  console.warn('JWT_SECRET is not configured. Set a private JWT_SECRET in the environment before using authentication.');
+  if (process.env.NODE_ENV === 'production') process.exit(1);
 }
 
 if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
@@ -22,17 +23,24 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
   process.exit(1);
 }
 
-const server = app.listen(PORT, () => {
-  console.log(`Barangay AssetWise API listening on port ${PORT}`);
-});
+async function startServer() {
+  const connected = await connectDB();
+  if (!connected && process.env.NODE_ENV === 'production') {
+    console.error('Startup stopped because the database is unavailable. Check the MongoDB configuration in your hosting dashboard.');
+    process.exitCode = 1;
+    return;
+  }
 
-server.on('error', (error) => {
-  console.error(`Unable to listen on port ${PORT}: ${error.message}`);
+  const server = app.listen(PORT, () => {
+    console.log(`Barangay AssetWise API listening on port ${PORT}`);
+  });
+  server.on('error', (error) => {
+    console.error(`Unable to listen on port ${PORT}: ${error.message}`);
+    process.exitCode = 1;
+  });
+}
+
+startServer().catch(() => {
+  console.error('Unable to start Barangay AssetWise.');
   process.exitCode = 1;
-});
-
-// Keep the HTTP server available when the local MongoDB configuration is missing
-// or the database is temporarily unreachable. The connection helper logs details.
-connectDB().catch((error) => {
-  console.error(`Unexpected MongoDB startup error: ${error.message}`);
 });
